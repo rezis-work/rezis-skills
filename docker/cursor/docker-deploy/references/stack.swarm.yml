@@ -1,0 +1,110 @@
+# docker stack deploy -c stack.swarm.yml example-app
+# Create secrets first (values are not stored in this file):
+#   printf '%s' "$POSTGRES_PASSWORD" | docker secret create postgres-passwd -
+#   printf '%s' "$DATABASE_URL" | docker secret create database-url -
+# Swarm rejects the Compose v2 `restart` key. Do not add depends_on; stack deploy ignores it.
+
+version: "3.8"
+
+services:
+  client-react-nginx:
+    image: namespace/client-react-nginx:1.4.2
+    init: true
+    networks:
+      - frontend
+    ports:
+      - "80:8080"
+    deploy:
+      mode: replicated
+      replicas: 1
+      update_config:
+        order: start-first
+        failure_action: rollback
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  api-node:
+    image: namespace/api-node:1.4.2
+    read_only: true
+    # Short-form `tmpfs:` is ignored by `docker stack deploy`. Long-form mount is not.
+    volumes:
+      - type: tmpfs
+        target: /tmp
+    init: true
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database-url
+    secrets:
+      - database-url
+    networks:
+      - frontend
+      - backend
+    deploy:
+      mode: replicated
+      replicas: 1
+      update_config:
+        order: start-first
+        failure_action: rollback
+    healthcheck:
+      test: ["CMD", "node", "/usr/src/app/healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  api-golang:
+    image: namespace/api-golang:1.4.2
+    read_only: true
+    init: true
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database-url
+    secrets:
+      - database-url
+    networks:
+      - frontend
+      - backend
+    deploy:
+      mode: replicated
+      replicas: 2
+      update_config:
+        order: start-first
+        failure_action: rollback
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  db:
+    image: postgres:16.16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    environment:
+      PGUSER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-passwd
+    secrets:
+      - postgres-passwd
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+
+networks:
+  frontend:
+  backend:
+
+secrets:
+  database-url:
+    external: true
+  postgres-passwd:
+    external: true

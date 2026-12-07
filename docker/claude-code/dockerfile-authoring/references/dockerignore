@@ -1,0 +1,13 @@
+# Save this file as .dockerignore in the build context.
+node_modules
+dist
+.git
+.gitignore
+Dockerfile*
+docker-compose*
+compose.*
+*.md
+.env
+.env.*
+coverage
+tmp
