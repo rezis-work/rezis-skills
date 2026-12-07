@@ -1,0 +1,91 @@
+# Dev stack: dev image targets, source bind mounts, hot reload.
+# docker compose -f compose.dev.yaml up --build
+
+services:
+  client-react-vite:
+    image: client-react-vite
+    build:
+      context: ./client-react
+      dockerfile: Dockerfile
+      target: build
+    init: true
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+    volumes:
+      - type: bind
+        source: ./client-react
+        target: /usr/src/app
+      - type: volume
+        target: /usr/src/app/node_modules
+    networks:
+      - frontend
+    ports:
+      - "5173:5173"
+
+  api-node:
+    image: api-node
+    build:
+      context: ./api-node
+      dockerfile: Dockerfile
+      target: dev
+    init: true
+    volumes:
+      - type: bind
+        source: ./api-node
+        target: /usr/src/app
+      - type: volume
+        target: /usr/src/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:foobarbaz@db:5432/postgres
+    networks:
+      - frontend
+      - backend
+    ports:
+      - "3000:3000"
+
+  api-golang:
+    image: api-golang
+    build:
+      context: ./api-golang
+      dockerfile: Dockerfile
+      target: dev
+    init: true
+    volumes:
+      - type: bind
+        source: ./api-golang
+        target: /app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:foobarbaz@db:5432/postgres
+    networks:
+      - frontend
+      - backend
+    ports:
+      - "8080:8080"
+
+  db:
+    image: postgres:16.16-alpine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    environment:
+      POSTGRES_PASSWORD: foobarbaz
+    networks:
+      - backend
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+
+networks:
+  frontend:
+  backend:

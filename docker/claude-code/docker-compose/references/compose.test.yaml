@@ -1,0 +1,8 @@
+# Overlay. Run with the dev file so the toolchain and bind mounts exist.
+# docker compose -f compose.dev.yaml -f compose.test.yaml run --build --rm api-node
+
+services:
+  api-node:
+    command: ["npm", "run", "test"]
+  api-golang:
+    command: ["go", "test", "-v", "./..."]
